@@ -8260,7 +8260,7 @@
       "isFunctionStyle": true,
       "uses": [
         {
-          "description": "Gives how many tiles the player has picked out for the action being aimed. Use it for abilities that grow with the number of things they are being pointed at.",
+          "description": "Gives how many tiles the player has picked out for the action being previewed. Refers directly to the UI, which is dismissed as soon as the action actually executes, meaning that this formula will return 0 when not in preview.",
           "returns": "float",
           "example": "m:numSelectedTargets",
           "arguments": [],
@@ -8274,7 +8274,7 @@
       "isFunctionStyle": true,
       "uses": [
         {
-          "description": "Gives how many of the tiles the player has picked out for the action being aimed actually have somebody standing on them. Empty ground in the selection does not count.",
+          "description": "Gives how many of the tiles the player has picked out for the action being aimed actually have somebody standing on them. Empty ground in the selection does not count. Refers directly to the UI, which is dismissed as soon as the action actually executes, meaning that this formula will return 0 when not in preview.",
           "returns": "float",
           "example": "m:numSelectedTargetsWithActors",
           "arguments": [],
