@@ -116,7 +116,7 @@
         {
           "description": "Evaluates the trailing sub-formula and clamps its result upward, returning whichever of the result and the given floor value is larger. Use it to stop a computed value from falling below a lower bound, for example keeping a damage figure from going negative.",
           "returns": "float",
-          "example": "min:1:c:STR",
+          "example": "min:1:c:PhysAtk",
           "arguments": [
             {
               "name": "floor",
@@ -143,7 +143,7 @@
         {
           "description": "Evaluates the trailing sub-formula and clamps its result downward, returning whichever of the result and the given ceiling value is smaller. Use it to cap a computed value, for example limiting how much a stat can contribute to an effect.",
           "returns": "float",
-          "example": "max:10:c:STR",
+          "example": "max:10:c:PhysAtk",
           "arguments": [
             {
               "name": "ceiling",
@@ -203,7 +203,7 @@
         {
           "description": "Evaluates the trailing sub-formula and returns its magnitude, discarding the sign. A negative result becomes positive and a positive result is left alone, which is handy for turning a difference between two stats into a distance regardless of which is larger.",
           "returns": "float",
-          "example": "abs:c:STR",
+          "example": "abs:c:PhysAtk",
           "arguments": [
             {
               "name": "formula",
@@ -266,7 +266,7 @@
         {
           "description": "Evaluates the trailing sub-formula and rounds its result to the nearest whole number. A result sitting exactly halfway between two whole numbers settles on the even one, so 2.5 becomes 2 and 3.5 becomes 4.",
           "returns": "float",
-          "example": "round:c:STR",
+          "example": "round:c:PhysAtk",
           "arguments": [
             {
               "name": "formula",
@@ -308,7 +308,7 @@
         {
           "description": "Evaluates the trailing sub-formula, passes its result straight through unchanged, and also posts the sub-formula's text and its computed value to the on-screen debug readout for about ten seconds. Wrap a piece of a formula in it while tuning to watch what that piece actually produces during play; it has no effect on the result itself.",
           "returns": "float",
-          "example": "debug:c:STR",
+          "example": "debug:c:PhysAtk",
           "arguments": [
             {
               "name": "formula",
@@ -362,7 +362,7 @@
         {
           "description": "Evaluates the trailing sub-formula with the caster and the target exchanged, and returns its result. Inside it, everything that reads the caster reads the original target and the other way round, which lets one formula be written once and applied in both directions.",
           "returns": "float",
-          "example": "swapCasterTarget:c:STR",
+          "example": "swapCasterTarget:c:PhysAtk",
           "arguments": [
             {
               "name": "formula",
@@ -440,7 +440,7 @@
         {
           "description": "Reads one of the caster's actor values, including every buff, debuff and equipment bonus currently applied to it. Writing rank instead of an actor value name gives the rank of the action or ability the formula belongs to. If the name matches no actor value the caster's own named properties are searched as a fallback, with numbers passed through and a true flag coming out as 1. With no caster the operand is 0.",
           "returns": "float",
-          "example": "c:STR",
+          "example": "c:PhysAtk",
           "arguments": [
             {
               "name": "actorValueID",
@@ -464,9 +464,9 @@
       "isFunctionStyle": false,
       "uses": [
         {
-          "description": "Reads the caster's base value for an actor value, before any buffs, debuffs or equipment bonuses are counted. Writing rank instead of an actor value name gives the rank of the action or ability the formula belongs to. With no caster the operand is 0, and an actor value the caster does not have comes out as -1.",
+          "description": "Reads the caster's base value for an actor value, before any buffs, debuffs or equipment bonuses are counted (difficulty modifiers are also not part of base values). Writing rank instead of an actor value name gives the rank of the action or ability the formula belongs to. With no caster the operand is 0, and an actor value the caster does not have comes out as -1.",
           "returns": "float",
-          "example": "cb:STR",
+          "example": "cb:PhysAtk",
           "arguments": [
             {
               "name": "actorValueID",
@@ -515,7 +515,7 @@
       "isFunctionStyle": false,
       "uses": [
         {
-          "description": "Reads the target's base value for an actor value, before any buffs, debuffs or equipment bonuses are counted. Writing rank instead of an actor value name gives the rank of the action or ability the formula belongs to. With no target the operand is 0, and an actor value the target does not have comes out as -1.",
+          "description": "Reads the target's base value for an actor value, before any buffs, debuffs or equipment bonuses are counted (difficulty modifiers are also not part of base values). Writing rank instead of an actor value name gives the rank of the action or ability the formula belongs to. With no target the operand is 0, and an actor value the target does not have comes out as -1.",
           "returns": "float",
           "example": "tb:armor",
           "arguments": [
@@ -812,7 +812,7 @@
       "isFunctionStyle": false,
       "uses": [
         {
-          "description": "Reports how long the caster's longest-running effect on a given actor value still has to run. When several effects touch the same actor value the largest remaining duration wins. Effects that never tick down report their marker value instead of a countdown: -1 for an effect with no time limit and -2 for one that permanently altered the base value. If nothing at all is affecting that actor value the operand is -999, so test for a positive result rather than for non-zero.",
+          "description": "Reports how long the caster's longest-running effect on a given actor value still has to run. When several effects touch the same actor value the largest remaining duration wins. Effects with a negative duration (that does not tick down directly) report that marker value instead of a countdown, such as -1 for an effect with no time limit (-2 would have permanently altered the base value and should typically not be found in ongoing effects). If nothing at all is affecting that actor value the operand is -999, so test for a positive result rather than for non-zero.",
           "returns": "float",
           "example": "cDur:poison",
           "arguments": [
@@ -835,7 +835,7 @@
       "isFunctionStyle": false,
       "uses": [
         {
-          "description": "Reports how long the target's longest-running effect on a given actor value still has to run. When several effects touch the same actor value the largest remaining duration wins. Effects that never tick down report their marker value instead of a countdown: -1 for an effect with no time limit and -2 for one that permanently altered the base value. If nothing at all is affecting that actor value the operand is -999, so test for a positive result rather than for non-zero.",
+          "description": "Reports how long the target's longest-running effect on a given actor value still has to run. When several effects touch the same actor value the largest remaining duration wins. Effects with a negative duration (that does not tick down directly) report that marker value instead of a countdown, such as -1 for an effect with no time limit (-2 would have permanently altered the base value and should typically not be found in ongoing effects). If nothing at all is affecting that actor value the operand is -999, so test for a positive result rather than for non-zero.",
           "returns": "float",
           "example": "tDur:burning",
           "arguments": [
@@ -860,7 +860,7 @@
         {
           "description": "Adds up only the contributions that one particular source is making to one of the caster's actor values, ignoring the base value and every other contributor. Use it to ask how much of a stat a specific buff, item or ability is responsible for. If the caster has no such actor value the operand is 0.",
           "returns": "float",
-          "example": "cFromSource:STR:bearStrengthBuff",
+          "example": "cFromSource:PhysAtk:bearStrengthBuff",
           "arguments": [
             {
               "name": "actorValueID",
@@ -918,7 +918,7 @@
         {
           "description": "Reads one of the caster's actor values as it would stand if one particular source were not contributing to it. The base value and every other buff and penalty are counted as normal; only the named source is left out. An actor value the game does not define comes out as -1.",
           "returns": "float",
-          "example": "cExceptFromSource:STR:bearStrengthBuff",
+          "example": "cExceptFromSource:PhysAtk:bearStrengthBuff",
           "arguments": [
             {
               "name": "actorValueID",
@@ -976,7 +976,7 @@
         {
           "description": "Returns 1 when the caster is currently under a temporary penalty to a given actor value, otherwise 0. It looks for an effect on that actor value whose contribution works out as zero or worse and which is still on a countdown; permanent adjustments and effects that have run out do not count. Use it to tell an actively-applied debuff apart from a naturally low stat.",
           "returns": "boolean",
-          "example": "cReduced:STR",
+          "example": "cReduced:PhysAtk",
           "arguments": [
             {
               "name": "actorValueID",
@@ -3314,7 +3314,7 @@
         {
           "description": "Returns 1 when a given actor value is one of the stats an actor class is built around, otherwise 0. These are the stats the class advances and displays, not everything a character of that class happens to have.",
           "returns": "boolean",
-          "example": "actorClassHasStat:swordsman:STR",
+          "example": "actorClassHasStat:guardian:PhysAtk",
           "arguments": [
             {
               "name": "actorClassID",
@@ -11666,7 +11666,7 @@
       "isFunctionStyle": true,
       "uses": [
         {
-          "description": "Gives the effective crew strength of the player's fleet, the count the game uses for working ships rather than a plain head count. With no player fleet the operand is 0.",
+          "description": "Returns total number of crew in player fleet. Returns 0 if there is no player fleet.",
           "returns": "float",
           "example": "m:pCrewNum",
           "arguments": [],
