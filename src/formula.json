@@ -2885,14 +2885,14 @@
       "isFunctionStyle": false,
       "uses": [
         {
-          "description": "Returns 1 when the caster knows a given support ability, otherwise 0. With no caster the operand is 0. Use it to give an action a bonus that only applies to characters who have learned a particular passive.",
+          "description": "Returns 1 when the caster have a given support ability equipped, otherwise 0. With no caster the operand is 0. Use it to apply effecs only for characters who have a particular passive.",
           "returns": "boolean",
           "example": "support:ironGrip",
           "arguments": [
             {
               "name": "supportAbilityID",
               "type": "SupportAbility",
-              "description": "The support ability the caster must know, matched exactly.",
+              "description": "The support ability the caster must have equipped.",
               "optional": false
             }
           ],
@@ -2911,14 +2911,14 @@
       "isFunctionStyle": false,
       "uses": [
         {
-          "description": "Returns 1 when the caster does not know a given support ability, otherwise 0. With no caster the operand is 0, so an absent caster reads the same as one who does know it. Use it for a penalty or a fallback that applies only to characters lacking a particular passive.",
+          "description": "Returns 1 when the caster does not have a given support ability equipped, otherwise 0. With no caster the operand is 0, so an absent caster reads the same as one who has the passive. Use it for a penalty or a fallback that applies only to characters lacking a particular passive.",
           "returns": "boolean",
           "example": "notsa:ironGrip",
           "arguments": [
             {
               "name": "supportAbilityID",
               "type": "SupportAbility",
-              "description": "The support ability the caster must not know, matched exactly.",
+              "description": "The support ability the caster must not have equipped.",
               "optional": false
             }
           ],
@@ -2934,14 +2934,14 @@
       "isFunctionStyle": false,
       "uses": [
         {
-          "description": "Returns 1 when the target knows a given support ability, otherwise 0. With no target the operand is 0. Use it for effects that react to what the victim can do, such as an attack that works differently against someone who can parry.",
+          "description": "Returns 1 when the target has a given support ability equipped, otherwise 0. With no target the operand is 0.",
           "returns": "boolean",
           "example": "tsa:ironGrip",
           "arguments": [
             {
               "name": "supportAbilityID",
               "type": "SupportAbility",
-              "description": "The support ability the target must know, matched exactly.",
+              "description": "The support ability the target must have equipped.",
               "optional": false
             }
           ],
@@ -2957,14 +2957,14 @@
       "isFunctionStyle": false,
       "uses": [
         {
-          "description": "Returns 1 when the target does not know a given support ability, otherwise 0. With no target the operand is 0, so an absent target reads the same as one who does know it. Use it for effects that only land on someone lacking a particular defence.",
+          "description": "Returns 1 when the target does not have a given support ability equipped, otherwise 0. With no target the operand is 0, so an absent target reads the same as one who does have the passive equipped.",
           "returns": "boolean",
           "example": "nottsa:ironGrip",
           "arguments": [
             {
               "name": "supportAbilityID",
               "type": "SupportAbility",
-              "description": "The support ability the target must not know, matched exactly.",
+              "description": "The support ability the target must not have equipped.",
               "optional": false
             }
           ],
@@ -4029,14 +4029,14 @@
       "delegatesTo": "d",
       "uses": [
         {
-          "description": "Runs a named shared formula (FormulaGlobal) only when the caster knows a given support ability, and gives 0 otherwise. It is the compact way to write a bonus that a passive unlocks, without wrapping the whole thing in a separate condition. With no caster the operand is 0.",
+          "description": "Runs a named shared formula (FormulaGlobal) only when the caster has a given support ability equipped, and gives 0 otherwise. It is a way to avoid calculating unnecessary parts of a formula when they are irrelevant without a passive ability. This is needed for efficiency when adding to global formulas that run very often, like general damage formulas. With no caster the operand is 0.",
           "returns": "float",
           "example": "dsa:ironGrip:gripBonus",
           "arguments": [
             {
               "name": "supportAbilityID",
               "type": "SupportAbility",
-              "description": "The support ability the caster must know for the formula to run at all.",
+              "description": "The support ability the caster must have equipped for the formula to run at all.",
               "optional": false
             },
             {
