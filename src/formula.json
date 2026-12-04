@@ -9712,7 +9712,7 @@
       "isFunctionStyle": true,
       "uses": [
         {
-          "description": "Counts how many harmful statuses the target is presently carrying that a general cure could lift. Only effects working against their owner count, long-term ones measured in days of world time are left out, and being wet while drowning is specifically excluded. Use it for effects that scale with how badly afflicted a foe is. With no target the operand is 0.",
+          "description": "Counts how many curable/dispellable harmful statuses the target is presently carrying. Long-term effects measured in days of world time are left out, and being wet while drowning is specifically excluded; the 'morale' status when harmful (hardcoded to take effect with a negative magnitude) is counted as 5 for technical reasons. Use it for effects that scale with how badly afflicted a foe is. With no target the operand is 0.",
           "returns": "float",
           "example": "m:tNegativeStatuses",
           "arguments": [],
@@ -9728,7 +9728,7 @@
       "isFunctionStyle": true,
       "uses": [
         {
-          "description": "Counts how many statuses the target is presently carrying that a general cure could lift, helpful and harmful alike. Long-term effects measured in days of world time are left out, and being wet while drowning is specifically excluded. With no target the operand is 0.",
+          "description": "Counts how many curable/dispellable statuses the target is presently carrying, helpful and harmful alike. Long-term effects measured in days of world time are left out, and being wet while drowning is specifically excluded; the 'morale' status is counted as 5 for technical reasons. With no target the operand is 0.",
           "returns": "float",
           "example": "m:tStatuses",
           "arguments": [],
