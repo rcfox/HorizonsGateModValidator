@@ -175,6 +175,7 @@ Browser application code (compiled to `public/app.bundle.js`):
   - Lists: Validates list contents based on element type
 - **Multi-line formula support** - Handles formulas split across lines
 - **Semicolon validation** - Ensures proper semicolon placement
+- **Boarding zone validation** - `[Zone]` objects with a `bz_` ID need `travelPoint_0`-`9` and `0B`-`9B` (error, boarding can crash without them) and `0C`/`1C` (warning, used by the main menu)
 
 ### Typo Correction
 - Uses Levenshtein distance (max 3 edits) to suggest corrections

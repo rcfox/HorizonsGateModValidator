@@ -38,6 +38,8 @@ export const ValidationErrorCode = {
   ACTION_WRONG_NEXT_TYPE: 'ACTION_WRONG_NEXT_TYPE',
   AVAFFECTER_MISSING_AOE: 'AVAFFECTER_MISSING_AOE',
   AVAFFECTER_WRONG_NEXT_TYPE: 'AVAFFECTER_WRONG_NEXT_TYPE',
+  BOARDING_ZONE_MISSING_TRAVEL_POINTS: 'BOARDING_ZONE_MISSING_TRAVEL_POINTS',
+  BOARDING_ZONE_MISSING_MENU_POINTS: 'BOARDING_ZONE_MISSING_MENU_POINTS',
 
   // Property type validation
   INVALID_BOOLEAN: 'INVALID_BOOLEAN',
@@ -141,6 +143,8 @@ export type ErrorContext =
   | { errorCode: typeof C.ACTION_WRONG_NEXT_TYPE; errorCodeContext: { actionId: string; foundType: string } }
   | { errorCode: typeof C.AVAFFECTER_MISSING_AOE; errorCodeContext: { actionId: string } }
   | { errorCode: typeof C.AVAFFECTER_WRONG_NEXT_TYPE; errorCodeContext: { actionId: string; foundType: string } }
+  | { errorCode: typeof C.BOARDING_ZONE_MISSING_TRAVEL_POINTS; errorCodeContext: { zoneId: string; points: string } }
+  | { errorCode: typeof C.BOARDING_ZONE_MISSING_MENU_POINTS; errorCodeContext: { zoneId: string; points: string } }
 
   // ── Property type validation ───────────────────────────────────────────────
   | { errorCode: typeof C.INVALID_BOOLEAN; errorCodeContext: { propertyName: string } }

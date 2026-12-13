@@ -368,6 +368,53 @@ describe('Mod Validator Integration', () => {
     });
   });
 
+  describe('Boarding zone travel points', () => {
+    const allPoints = [
+      ...['', 'B'].flatMap(set => Array.from({ length: 10 }, (_, i) => `travelPoint_${i}${set}`)),
+      'travelPoint_0C',
+      'travelPoint_1C',
+    ];
+    const validateZone = (zoneId: string, points: string[]) =>
+      new ModValidator().validate(
+        [`[Zone]\n\tID=${zoneId};`, ...points.map(id => `[Item] ID=${id}; q=1; x=1; y=1;`)].join('\n'),
+        'test.txt'
+      );
+
+    test('accepts a boarding zone with every point', () => {
+      expectValid(validateZone('bz_myship', allPoints));
+    });
+
+    test.each([
+      ['travelPoint_9', 'error'],
+      ['travelPoint_0B', 'error'],
+      ['travelPoint_0C', 'warning'],
+      ['travelPoint_1C', 'warning'],
+    ] as const)('reports only missing %s, as %s', (missing, severity) => {
+      const result = validateZone(
+        'bz_myship',
+        allPoints.filter(id => id !== missing)
+      );
+      const messages = [...result.errors, ...result.warnings];
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatchObject({
+        severity,
+        message: `Boarding zone 'bz_myship' is missing travel points: ${missing}`,
+        line: 2,
+      });
+    });
+
+    test('groups missing points by set', () => {
+      const result = validateZone('bz_myship', []);
+      expect(result.errors).toHaveLength(2);
+      expect(result.warnings).toHaveLength(1);
+      expectMessage(result, { text: 'travelPoint_0C, travelPoint_1C', severity: 'warning' });
+    });
+
+    test('ignores other zones', () => {
+      expectValid(validateZone('port1', []));
+    });
+  });
+
   describe('Type aliases', () => {
     test('handles type aliases correctly', () => {
       const modContent = `[AvAffecter] ID=test;

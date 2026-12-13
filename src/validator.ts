@@ -52,7 +52,7 @@ export class ModValidator {
     this.parsedObjectsCache.set(filePath, objects);
 
     const objMessages = objects.flatMap(obj => this.validateObject(obj));
-    const structureMessages = this.validateActionStructures(objects);
+    const structureMessages = [...this.validateActionStructures(objects), ...this.validateBoardingZones(objects)];
     // NOTE: checkDuplicateIds now runs separately via getCrossFileValidationMessages()
 
     const allMessages = [...parseErrors, ...declScan.messages, ...objMessages, ...structureMessages];
@@ -739,6 +739,68 @@ export class ModValidator {
     // Note: We don't validate parameter counts because all TriggerEffect properties have defaults
     const effectIDMessages = this.propertyValidator.validateTaskName(effectID.value, effectID);
     messages.push(...effectIDMessages);
+
+    return messages;
+  }
+
+  /**
+   * Validate that boarding zones (`bz_<actorTypeID>`) have the travel points the game looks up.
+   * See ZoneManager.boardingSpecialZoneTimers() and Game1.playMainMenuTitleAnimation().
+   */
+  private validateBoardingZones(objects: ParsedObject[]): ValidationMessage[] {
+    const messages: ValidationMessage[] = [];
+
+    // shortcut: matches the base game's item IDs, look at ItemType.special if mods define their own travel point items.
+    const itemIds = new Set(objects.filter(obj => obj.type === 'Item').map(obj => obj.properties.get('ID')?.value));
+    const findMissing = (count: number, set: string): string =>
+      Array.from({ length: count }, (_, i) => `travelPoint_${i}${set}`)
+        .filter(id => !itemIds.has(id))
+        .join(', ');
+
+    for (const zone of objects) {
+      const idProp = zone.properties.get('ID');
+      if (zone.type !== 'Zone' || !idProp?.value.startsWith('bz_')) {
+        continue;
+      }
+      const zoneId = idProp.value;
+      const location = { filePath: idProp.filePath, line: idProp.valueStartLine };
+
+      const attackerPoints = findMissing(10, '');
+      if (attackerPoints) {
+        messages.push({
+          severity: 'error',
+          message: `Boarding zone '${zoneId}' is missing travel points: ${attackerPoints}`,
+          context: 'The game crashes when this ship boards another with more crew than there are points in this set.',
+          ...location,
+          errorCode: ValidationErrorCode.BOARDING_ZONE_MISSING_TRAVEL_POINTS,
+          errorCodeContext: { zoneId, points: attackerPoints },
+        });
+      }
+
+      const targetPoints = findMissing(10, 'B');
+      if (targetPoints) {
+        messages.push({
+          severity: 'error',
+          message: `Boarding zone '${zoneId}' is missing travel points: ${targetPoints}`,
+          context: 'The game crashes when this ship is boarded and a boarder is assigned to a missing point.',
+          ...location,
+          errorCode: ValidationErrorCode.BOARDING_ZONE_MISSING_TRAVEL_POINTS,
+          errorCodeContext: { zoneId, points: targetPoints },
+        });
+      }
+
+      const menuPoints = findMissing(2, 'C');
+      if (menuPoints) {
+        messages.push({
+          severity: 'warning',
+          message: `Boarding zone '${zoneId}' is missing travel points: ${menuPoints}`,
+          context: 'The main menu uses these to place the main character and first mate on the flagship.',
+          ...location,
+          errorCode: ValidationErrorCode.BOARDING_ZONE_MISSING_MENU_POINTS,
+          errorCodeContext: { zoneId, points: menuPoints },
+        });
+      }
+    }
 
     return messages;
   }
