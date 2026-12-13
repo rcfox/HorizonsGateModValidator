@@ -3,7 +3,15 @@
  * Orchestrates all validation steps
  */
 
-import { ValidationResult, ValidationMessage, ModSchema, ParsedObject, SchemaData, ClassSchema, ValidationErrorCode } from './types.js';
+import {
+  ValidationResult,
+  ValidationMessage,
+  ModSchema,
+  ParsedObject,
+  SchemaData,
+  ClassSchema,
+  ValidationErrorCode,
+} from './types.js';
 import { ModParser } from './parser.js';
 import { PropertyValidator } from './property-validator.js';
 import { findSimilar, MAX_EDIT_DISTANCE } from './string-similarity.js';
@@ -468,6 +476,20 @@ export class ModValidator {
         suggestion: 'Add: ID = yourUniqueID;',
         errorCode: ValidationErrorCode.MISSING_ID_PROPERTY,
         errorCodeContext: { objectType: obj.type },
+      });
+    }
+
+    const idProp = obj.properties.get('ID');
+    const id = idProp?.value.trim();
+    if (idProp && id && /\W/.test(id)) {
+      messages.push({
+        severity: 'warning',
+        message: `ID '${id}' contains characters other than letters, numbers, and underscores`,
+        context: 'This might confuse the game when used in a task string or dynamic text tag.',
+        filePath: idProp.filePath,
+        line: idProp.valueStartLine,
+        errorCode: ValidationErrorCode.INVALID_ID_CHARACTERS,
+        errorCodeContext: { objectType: obj.type, id },
       });
     }
 

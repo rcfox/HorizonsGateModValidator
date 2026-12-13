@@ -23,6 +23,7 @@ export const ValidationErrorCode = {
   // Object / schema
   UNKNOWN_OBJECT_TYPE: 'UNKNOWN_OBJECT_TYPE',
   MISSING_ID_PROPERTY: 'MISSING_ID_PROPERTY',
+  INVALID_ID_CHARACTERS: 'INVALID_ID_CHARACTERS',
   UNSUPPORTED_CLONE_FROM: 'UNSUPPORTED_CLONE_FROM',
   UNKNOWN_PROPERTY: 'UNKNOWN_PROPERTY',
   EMPTY_MAGNITUDE: 'EMPTY_MAGNITUDE',
@@ -125,6 +126,7 @@ export type ErrorContext =
   // ── Object / schema ───────────────────────────────────────────────────────
   | { errorCode: typeof C.UNKNOWN_OBJECT_TYPE; errorCodeContext: { objectType: string } }
   | { errorCode: typeof C.MISSING_ID_PROPERTY; errorCodeContext: { objectType: string } }
+  | { errorCode: typeof C.INVALID_ID_CHARACTERS; errorCodeContext: { objectType: string; id: string } }
   | { errorCode: typeof C.UNSUPPORTED_CLONE_FROM; errorCodeContext: { objectType: string } }
   | { errorCode: typeof C.UNKNOWN_PROPERTY; errorCodeContext: { propertyName: string; objectType: string } }
   | { errorCode: typeof C.EMPTY_MAGNITUDE }

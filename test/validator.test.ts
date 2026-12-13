@@ -8,6 +8,18 @@ import { ModValidator } from '../src/validator.js';
 import { expectValid, expectMessage, expectToBeDefined } from './test-utils.js';
 
 describe('Mod Validator Integration', () => {
+  describe('ID characters', () => {
+    test.each(['my item', 'my-item', 'adjacent+1Arc', 'café'])('warns on ID %s', id => {
+      const result = new ModValidator().validate(`[ItemType]\n\tID=${id};`, 'test.txt');
+      expectMessage(result, { text: `ID '${id}' contains characters`, severity: 'warning' });
+      expect(result.warnings[0]?.line).toBe(2);
+    });
+
+    test.each(['my_Item2', ' padded '])('accepts ID "%s"', id => {
+      expectValid(new ModValidator().validate(`[ItemType] ID=${id};`, 'test.txt'));
+    });
+  });
+
   describe('Valid mod files', () => {
     test('validates simple action with no errors', () => {
       const modContent = `[Action] ID=testAction;
