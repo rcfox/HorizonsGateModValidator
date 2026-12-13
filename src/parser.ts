@@ -3,7 +3,7 @@
  * Converts tokens into structured object representations
  */
 
-import { Token, TokenType, ParsedObject, PropertyInfo, ValidationMessage } from './types.js';
+import { Token, TokenType, ParsedObject, PropertyInfo, ValidationMessage, ValidationErrorCode } from './types.js';
 import { ModLexer } from './lexer.js';
 
 export class ModParser {
@@ -61,6 +61,7 @@ export class ModParser {
             filePath: this.filePath,
             line: token.line,
             context: `Found "${token.value}", expected [ObjectType]`,
+            errorCode: ValidationErrorCode.UNEXPECTED_TOKEN,
           });
         }
         this.advance(); // Skip the problematic token
@@ -82,6 +83,7 @@ export class ModParser {
         filePath: this.filePath,
         line: this.peek().line,
         context: `Found ${this.peek().value}`,
+        errorCode: ValidationErrorCode.EXPECTED_TYPE_NAME,
       });
       return null;
     }
@@ -101,6 +103,7 @@ export class ModParser {
         filePath: this.filePath,
         line: this.peek().line,
         context: `Found ${this.peek().value} in [${objectType}]`,
+        errorCode: ValidationErrorCode.EXPECTED_CLOSING_BRACKET,
       });
       // Try to recover by finding the next ]
       while (!this.isAtEnd() && !this.check(TokenType.RIGHT_BRACKET)) {
@@ -188,6 +191,8 @@ export class ModParser {
         filePath: this.filePath,
         line: propertyLine,
         context: `Found ${this.peek().value}`,
+        errorCode: ValidationErrorCode.EXPECTED_EQUALS,
+        errorCodeContext: { propertyName },
       });
       this.skipToNextLine();
       return null;
@@ -224,8 +229,14 @@ export class ModParser {
       if (this.check(TokenType.IDENTIFIER)) {
         const nextToken = this.peekNext();
         if (nextToken?.type === TokenType.EQUALS) {
-          // This is a new property, stop here
-          break;
+          // If no value tokens collected yet, this might be a dictionary entry (key=value;).
+          // Look ahead: if there's a semicolon before the next newline, treat it as part of the value.
+          if (valueParts.length === 0 && this.hasSemicolonBeforeNewline()) {
+            // Dictionary-style entry, continue collecting
+          } else {
+            // This is a new property, stop here
+            break;
+          }
         }
       }
 
@@ -334,6 +345,8 @@ export class ModParser {
               replacementText: ';',
             },
           ],
+          errorCode: ValidationErrorCode.MISSING_SEMICOLON,
+          errorCodeContext: { propertyName },
         });
       }
     }
@@ -395,6 +408,21 @@ export class ModParser {
     this.current = savedCurrent;
 
     return shouldWarn;
+  }
+
+  /**
+   * Look ahead from the current position to check if there is a SEMICOLON
+   * before the next NEWLINE or EOF. Does not consume any tokens.
+   */
+  private hasSemicolonBeforeNewline(): boolean {
+    let i = this.current;
+    while (i < this.tokens.length) {
+      const token = this.tokens[i]!;
+      if (token.type === TokenType.SEMICOLON) return true;
+      if (token.type === TokenType.NEWLINE || token.type === TokenType.EOF) return false;
+      i++;
+    }
+    return false;
   }
 
   private skipWhitespaceAndComments(): void {

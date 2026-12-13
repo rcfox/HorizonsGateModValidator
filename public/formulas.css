@@ -63,6 +63,10 @@
     background: var(--surface-color);
 }
 
+.prev-signature {
+    margin-bottom: 10px;
+}
+
 @media (max-width: 768px) {
     .operator-metadata {
         grid-template-columns: 1fr;

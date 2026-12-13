@@ -12,14 +12,17 @@
  */
 
 import type {
+  DynamicTextArgument,
   DynamicTextData,
   DynamicTextTag,
   DynamicTextCommand,
+  DynamicTextUseCase,
   ParsedDynamicTextTag,
   ParsedDynamicTextArgument,
   PropertyInfo,
   ValidationMessage,
 } from './types.js';
+import { ValidationErrorCode } from './types.js';
 import { findSimilar, MAX_EDIT_DISTANCE } from './string-similarity.js';
 import { validateFormula } from './formula-validator.js';
 import { parseDynamicText, containsDynamicText } from './dynamic-text-parser.js';
@@ -59,6 +62,19 @@ if (tags.size === 0) {
   throw new Error('Failed to load dynamic text metadata from dynamic-text.json');
 }
 
+// Every entry must describe at least one use case; the arity checks below have
+// no meaningful answer for an entry with none.
+for (const [name, tag] of tags) {
+  if (tag.uses.length === 0) {
+    throw new Error(`Dynamic text tag '${name}' has no use cases in dynamic-text.json`);
+  }
+}
+for (const [name, command] of commands) {
+  if (command.uses.length === 0) {
+    throw new Error(`Dynamic text command '${name}' has no use cases in dynamic-text.json`);
+  }
+}
+
 /**
  * Check if a string looks like a formula (contains arithmetic operators or colon-prefixed operators)
  */
@@ -85,6 +101,59 @@ function getArgumentCountForTooManyCheck(args: ParsedDynamicTextArgument[]): num
  */
 function getArgumentCountForMissingCheck(args: ParsedDynamicTextArgument[]): number {
   return args.length;
+}
+
+/**
+ * A tag or command may accept several distinct argument shapes, one per use case.
+ * A count is only wrong when no use case can accept it, so the bounds are taken
+ * across all uses rather than from any single one.
+ */
+type ArityProblem =
+  | { kind: 'missing'; argument: DynamicTextArgument }
+  | { kind: 'tooMany'; maxAccepted: number; provided: number };
+
+/**
+ * The use case demanding the fewest required arguments. Its argument names are
+ * what a modder who supplied too few arguments is most likely reaching for.
+ */
+function leastDemandingUse(uses: DynamicTextUseCase[]): DynamicTextUseCase {
+  const [first, ...rest] = uses;
+  if (!first) {
+    throw new Error('Dynamic text entry has no use cases');
+  }
+  return rest.reduce((fewest, use) => (use.required.length < fewest.required.length ? use : fewest), first);
+}
+
+/**
+ * The largest number of arguments any use case will consume.
+ */
+function maxAcceptedArgumentCount(uses: DynamicTextUseCase[]): number {
+  return uses.reduce((max, use) => Math.max(max, use.required.length + use.optional.length), 0);
+}
+
+/**
+ * Check a written argument list against every use case of a tag or command.
+ */
+function checkArgumentCounts(uses: DynamicTextUseCase[], args: ParsedDynamicTextArgument[]): ArityProblem[] {
+  const problems: ArityProblem[] = [];
+  const mostPermissive = leastDemandingUse(uses);
+  const providedForMissing = getArgumentCountForMissingCheck(args);
+  const providedForTooMany = getArgumentCountForTooManyCheck(args);
+
+  if (providedForMissing < mostPermissive.required.length) {
+    const missing = mostPermissive.required[providedForMissing];
+    if (!missing) {
+      throw new Error('Missing argument index is out of range for the use case that reported it');
+    }
+    problems.push({ kind: 'missing', argument: missing });
+  }
+
+  const maxAccepted = maxAcceptedArgumentCount(uses);
+  if (providedForTooMany > maxAccepted) {
+    problems.push({ kind: 'tooMany', maxAccepted, provided: providedForTooMany });
+  }
+
+  return problems;
 }
 
 /**
@@ -174,6 +243,8 @@ function validateUnknownTag(tag: ParsedDynamicTextTag, propInfo: PropertyInfo): 
         filePath: propInfo.filePath,
         line: absoluteTagNamePos.startLine,
         corrections,
+        errorCode: ValidationErrorCode.UNKNOWN_DYNAMIC_TAG,
+        errorCodeContext: { tagName: tag.tagName },
       },
     ];
   }
@@ -184,6 +255,8 @@ function validateUnknownTag(tag: ParsedDynamicTextTag, propInfo: PropertyInfo): 
       message: `Unknown dynamic text tag: '${tag.tagName}'`,
       filePath: propInfo.filePath,
       line: absoluteTagNamePos.startLine,
+      errorCode: ValidationErrorCode.UNKNOWN_DYNAMIC_TAG,
+      errorCodeContext: { tagName: tag.tagName },
     },
   ];
 }
@@ -202,6 +275,7 @@ function validateCommandTag(tag: ParsedDynamicTextTag, propInfo: PropertyInfo): 
       filePath: propInfo.filePath,
       line: absoluteTagPos.startLine,
       context: `Expected format: <cmd=commandName=...=>`,
+      errorCode: ValidationErrorCode.COMMAND_MISSING_NAME,
     });
     return messages;
   }
@@ -223,31 +297,29 @@ function validateCommandTag(tag: ParsedDynamicTextTag, propInfo: PropertyInfo): 
     return messages;
   }
 
-  // Validate command argument counts
-  const requiredCount = cmdMetadata.required.length;
-  const optionalCount = cmdMetadata.optional.length;
-  const providedForMissing = getArgumentCountForMissingCheck(commandArgs);
-  const providedForTooMany = getArgumentCountForTooManyCheck(commandArgs);
-
-  if (providedForMissing < requiredCount) {
-    const missingArg = cmdMetadata.required[providedForMissing];
-    messages.push({
-      severity: 'error',
-      message: `Command '${commandName}' is missing required ${missingArg?.name ?? 'argument'}`,
-      filePath: propInfo.filePath,
-      line: absoluteTagPos.startLine,
-      context: missingArg?.description,
-    });
-  }
-
-  if (providedForTooMany > requiredCount + optionalCount) {
-    messages.push({
-      severity: 'warning',
-      message: `Command '${commandName}' has too many arguments`,
-      filePath: propInfo.filePath,
-      line: absoluteTagPos.startLine,
-      context: `Expected at most ${requiredCount + optionalCount} argument(s), got ${providedForTooMany}`,
-    });
+  // Validate command argument counts against every use case
+  for (const problem of checkArgumentCounts(cmdMetadata.uses, commandArgs)) {
+    if (problem.kind === 'missing') {
+      messages.push({
+        severity: 'error',
+        message: `Command '${commandName}' is missing required ${problem.argument.name}`,
+        filePath: propInfo.filePath,
+        line: absoluteTagPos.startLine,
+        context: problem.argument.description,
+        errorCode: ValidationErrorCode.COMMAND_MISSING_ARG,
+        errorCodeContext: { commandName, argName: problem.argument.name },
+      });
+    } else {
+      messages.push({
+        severity: 'warning',
+        message: `Command '${commandName}' has too many arguments`,
+        filePath: propInfo.filePath,
+        line: absoluteTagPos.startLine,
+        context: `Expected at most ${problem.maxAccepted} argument(s), got ${problem.provided}`,
+        errorCode: ValidationErrorCode.COMMAND_TOO_MANY_ARGS,
+        errorCodeContext: { commandName },
+      });
+    }
   }
 
   // Check for nested brackets in command arguments
@@ -289,6 +361,8 @@ function validateUnknownCommand(commandArg: ParsedDynamicTextArgument, propInfo:
         filePath: propInfo.filePath,
         line: absoluteCmdPos.startLine,
         corrections,
+        errorCode: ValidationErrorCode.UNKNOWN_DYNAMIC_COMMAND,
+        errorCodeContext: { commandName },
       },
     ];
   }
@@ -299,12 +373,14 @@ function validateUnknownCommand(commandArg: ParsedDynamicTextArgument, propInfo:
       message: `Unknown command: '${commandName}'`,
       filePath: propInfo.filePath,
       line: absoluteCmdPos.startLine,
+      errorCode: ValidationErrorCode.UNKNOWN_DYNAMIC_COMMAND,
+      errorCodeContext: { commandName },
     },
   ];
 }
 
 /**
- * Validate argument counts against tag metadata
+ * Validate argument counts against every use case in the tag metadata
  */
 function validateArgumentCounts(
   tag: ParsedDynamicTextTag,
@@ -313,32 +389,30 @@ function validateArgumentCounts(
 ): ValidationMessage[] {
   const messages: ValidationMessage[] = [];
 
-  const requiredCount = tagMetadata.required.length;
-  const optionalCount = tagMetadata.optional.length;
-  const providedForMissing = getArgumentCountForMissingCheck(tag.arguments);
-  const providedForTooMany = getArgumentCountForTooManyCheck(tag.arguments);
-
   const absoluteTagPos = toAbsolutePosition(tag.position, propInfo.valueStartLine, propInfo.valueStartColumn);
 
-  if (providedForMissing < requiredCount) {
-    const missingArg = tagMetadata.required[providedForMissing];
-    messages.push({
-      severity: 'error',
-      message: `Tag '${tag.tagName}' is missing required ${missingArg?.name ?? 'argument'}`,
-      filePath: propInfo.filePath,
-      line: absoluteTagPos.startLine,
-      context: missingArg?.description,
-    });
-  }
-
-  if (providedForTooMany > requiredCount + optionalCount) {
-    messages.push({
-      severity: 'warning',
-      message: `Tag '${tag.tagName}' has too many arguments`,
-      filePath: propInfo.filePath,
-      line: absoluteTagPos.startLine,
-      context: `Expected at most ${requiredCount + optionalCount} argument(s), got ${providedForTooMany}`,
-    });
+  for (const problem of checkArgumentCounts(tagMetadata.uses, tag.arguments)) {
+    if (problem.kind === 'missing') {
+      messages.push({
+        severity: 'error',
+        message: `Tag '${tag.tagName}' is missing required ${problem.argument.name}`,
+        filePath: propInfo.filePath,
+        line: absoluteTagPos.startLine,
+        context: problem.argument.description,
+        errorCode: ValidationErrorCode.TAG_MISSING_ARG,
+        errorCodeContext: { tagName: tag.tagName, argName: problem.argument.name },
+      });
+    } else {
+      messages.push({
+        severity: 'warning',
+        message: `Tag '${tag.tagName}' has too many arguments`,
+        filePath: propInfo.filePath,
+        line: absoluteTagPos.startLine,
+        context: `Expected at most ${problem.maxAccepted} argument(s), got ${problem.provided}`,
+        errorCode: ValidationErrorCode.TAG_TOO_MANY_ARGS,
+        errorCodeContext: { tagName: tag.tagName },
+      });
+    }
   }
 
   return messages;
@@ -359,6 +433,7 @@ function validateNoNestedBrackets(args: ParsedDynamicTextArgument[], propInfo: P
         filePath: propInfo.filePath,
         line: absoluteArgPos.startLine,
         context: `The '<' character in argument '${arg.value}' indicates a nested tag, which will not be handled by the game correctly.`,
+        errorCode: ValidationErrorCode.NESTED_ANGLE_BRACKETS,
       });
     }
   }
@@ -415,6 +490,8 @@ function validateTrailingEquals(tag: ParsedDynamicTextTag, propInfo: PropertyInf
       filePath: propInfo.filePath,
       line: absoluteTagPos.startLine,
       context: `Convention is to end tags with '=' even when there are no arguments (e.g., <${tag.tagName}=>)`,
+      errorCode: ValidationErrorCode.TAG_MISSING_TRAILING_EQUALS,
+      errorCodeContext: { tagName: tag.tagName },
     },
   ];
 }

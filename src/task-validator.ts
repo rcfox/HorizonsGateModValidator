@@ -20,6 +20,7 @@ import type {
   PropertyInfo,
   ValidationMessage,
 } from './types.js';
+import { ValidationErrorCode } from './types.js';
 import { findSimilar, MAX_EDIT_DISTANCE } from './string-similarity.js';
 import { isValidFloat } from './value-validators.js';
 import { validateFormula } from './formula-validator.js';
@@ -89,6 +90,8 @@ export class TaskValidator {
           filePath: propInfo.filePath,
           line: propInfo.valueStartLine,
           corrections,
+          errorCode: ValidationErrorCode.UNKNOWN_TASK,
+          errorCodeContext: { taskName },
         });
       } else {
         // No similar task names
@@ -97,6 +100,8 @@ export class TaskValidator {
           message: `Unknown task: '${taskName}'`,
           filePath: propInfo.filePath,
           line: propInfo.valueStartLine,
+          errorCode: ValidationErrorCode.UNKNOWN_TASK,
+          errorCodeContext: { taskName },
         });
       }
     }
@@ -156,6 +161,8 @@ export class TaskValidator {
           filePath: propInfo.filePath,
           line: propInfo.valueStartLine + parsed.taskNamePosition.startLine,
           corrections,
+          errorCode: ValidationErrorCode.UNKNOWN_TASK,
+          errorCodeContext: { taskName: parsed.taskName },
         });
       } else {
         // No similar task names - might be a trigger name, report as hint
@@ -165,10 +172,39 @@ export class TaskValidator {
           filePath: propInfo.filePath,
           line: propInfo.valueStartLine + parsed.taskNamePosition.startLine,
           context: 'Task name not found in tasks.json. This might be a trigger name (not yet validated).',
+          errorCode: ValidationErrorCode.UNKNOWN_TASK,
+          errorCodeContext: { taskName: parsed.taskName },
         });
       }
 
       return messages; // Can't validate parameters without task metadata
+    }
+
+    const taskNameLine = propInfo.valueStartLine + parsed.taskNamePosition.startLine;
+
+    if (task.consoleCommand) {
+      messages.push({
+        severity: 'warning',
+        message: `Task '${parsed.taskName}' is intended for the debugging console and may not work correctly in mods`,
+        filePath: propInfo.filePath,
+        line: taskNameLine,
+        taskReference: parsed.taskName,
+        errorCode: ValidationErrorCode.TASK_CONSOLE_COMMAND,
+        errorCodeContext: { taskName: parsed.taskName },
+      });
+    }
+
+    if (task.officialDescription && task.officialDescription.includes('DO NOT USE')) {
+      messages.push({
+        severity: 'warning',
+        message: `Task '${parsed.taskName}' is marked 'DO NOT USE' by the Horizon's Gate developer`,
+        filePath: propInfo.filePath,
+        line: taskNameLine,
+        context: task.officialDescription,
+        taskReference: parsed.taskName,
+        errorCode: ValidationErrorCode.TASK_DEPRECATED,
+        errorCodeContext: { taskName: parsed.taskName },
+      });
     }
 
     // Validate parameter syntax
@@ -335,6 +371,40 @@ export class TaskValidator {
         };
       }
 
+      // @XYT@Gvar → tileCoord (current action task TC) after substitution.
+      // @XYT ignores any trailing value, so the global var is effectively unused.
+      if (prefix === '@XYT') {
+        return {
+          type: 'tileCoord',
+          source: '@XYT',
+          value: '',
+          globalVarName: varName,
+          ...position,
+        };
+      }
+
+      // @XYI@Gvar → tileCoord (nearest item by ID) after substitution
+      if (prefix === '@XYI') {
+        return {
+          type: 'tileCoord',
+          source: '@XYI',
+          value: '', // Will be filled by @G substitution at runtime
+          globalVarName: varName,
+          ...position,
+        };
+      }
+
+      // @XYL@Gvar → tileCoord (location's xy) after substitution
+      if (prefix === '@XYL') {
+        return {
+          type: 'tileCoord',
+          source: '@XYL',
+          value: '', // Will be filled by @G substitution at runtime
+          globalVarName: varName,
+          ...position,
+        };
+      }
+
       // @X@Gvar → tileCoord (X coordinate) after substitution
       if (prefix === '@X') {
         return {
@@ -419,6 +489,36 @@ export class TaskValidator {
       return {
         type: 'tileCoord',
         source: '@XYA',
+        value: param.substring(4),
+        ...position,
+      };
+    }
+
+    // @XYT - Current action task TC (no argument; trailing text is ignored)
+    if (param.startsWith('@XYT')) {
+      return {
+        type: 'tileCoord',
+        source: '@XYT',
+        value: param.substring(4),
+        ...position,
+      };
+    }
+
+    // @XYI - Nearest item by item ID
+    if (param.startsWith('@XYI')) {
+      return {
+        type: 'tileCoord',
+        source: '@XYI',
+        value: param.substring(4),
+        ...position,
+      };
+    }
+
+    // @XYL - Location's xy by location ID
+    if (param.startsWith('@XYL')) {
+      return {
+        type: 'tileCoord',
+        source: '@XYL',
         value: param.substring(4),
         ...position,
       };
@@ -544,6 +644,8 @@ export class TaskValidator {
             filePath: propInfo.filePath,
             line: absoluteLine,
             context: `Formula string cannot be empty`,
+            errorCode: ValidationErrorCode.EMPTY_FORMULA_PARAM,
+            errorCodeContext: { source: parsed.source },
           });
         } else {
           // Validate formula syntax
@@ -574,21 +676,36 @@ export class TaskValidator {
               filePath: propInfo.filePath,
               line: absoluteLine,
               context: parsed.source === '@A' ? 'Actor reference cannot be empty' : 'String value cannot be empty',
+              errorCode: ValidationErrorCode.EMPTY_STRING_PARAM,
+              errorCodeContext: { source: parsed.source },
             });
           }
         }
         break;
 
       case 'tileCoord':
-        if (parsed.source === '@T' || parsed.source === '@XYA') {
+        if (
+          parsed.source === '@T' ||
+          parsed.source === '@XYA' ||
+          parsed.source === '@XYI' ||
+          parsed.source === '@XYL'
+        ) {
           // Skip empty check if @G is present (value will be filled at runtime)
           if (!parsed.globalVarName && parsed.value.trim() === '') {
+            const contextBySource: Record<string, string> = {
+              '@T': 'Travel point ID cannot be empty',
+              '@XYA': 'Actor reference cannot be empty',
+              '@XYI': 'Item ID cannot be empty',
+              '@XYL': 'Location ID cannot be empty',
+            };
             messages.push({
               severity: 'error',
               message: `${parsed.source} prefix requires non-empty value`,
               filePath: propInfo.filePath,
               line: absoluteLine,
-              context: parsed.source === '@T' ? 'Travel point ID cannot be empty' : 'Actor reference cannot be empty',
+              context: contextBySource[parsed.source]!,
+              errorCode: ValidationErrorCode.EMPTY_TILE_COORD_PARAM,
+              errorCodeContext: { source: parsed.source },
             });
           }
         } else if (parsed.source === '@X' || parsed.source === '@Y') {
@@ -600,6 +717,7 @@ export class TaskValidator {
               filePath: propInfo.filePath,
               line: absoluteLine,
               context: `Expected float value, got '${parsed.value}'`,
+              errorCode: ValidationErrorCode.INVALID_COORDINATE,
             });
           }
         }
@@ -613,6 +731,7 @@ export class TaskValidator {
             filePath: propInfo.filePath,
             line: absoluteLine,
             context: `Global variable name cannot be empty`,
+            errorCode: ValidationErrorCode.EMPTY_GLOBAL_VAR,
           });
         }
         break;
@@ -626,6 +745,7 @@ export class TaskValidator {
             filePath: propInfo.filePath,
             line: absoluteLine,
             context: `Expected float value for delay`,
+            errorCode: ValidationErrorCode.INVALID_DELAY,
           });
         }
         // Hint if delay is in the middle (not first, not last)
@@ -636,6 +756,7 @@ export class TaskValidator {
             filePath: propInfo.filePath,
             line: absoluteLine,
             context: `Delay parameters are typically placed at the beginning or end of the task string`,
+            errorCode: ValidationErrorCode.DELAY_MIDDLE_POSITION,
           });
         }
         break;
@@ -650,6 +771,7 @@ export class TaskValidator {
           filePath: propInfo.filePath,
           line: absoluteLine,
           context: `Global variable name cannot be empty`,
+          errorCode: ValidationErrorCode.EMPTY_GLOBAL_VAR,
         });
       }
     }
@@ -706,6 +828,8 @@ export class TaskValidator {
             filePath: propInfo.filePath,
             line: propInfo.valueStartLine,
             taskReference: taskName,
+            errorCode: ValidationErrorCode.TASK_PARAM_TOO_FEW,
+            errorCodeContext: { taskName, paramType: arrayName },
           });
         }
       }
@@ -751,6 +875,8 @@ export class TaskValidator {
             line: propInfo.valueStartLine,
             context: `Extra parameters may be ignored`,
             taskReference: taskName,
+            errorCode: ValidationErrorCode.TASK_TOO_MANY_PARAMS,
+            errorCodeContext: { taskName, paramType: arrayName },
           });
         }
       }
@@ -815,6 +941,8 @@ export class TaskValidator {
                   replacementText: ',0',
                 },
               ],
+              errorCode: ValidationErrorCode.TASK_IMPLICIT_FLOAT,
+              errorCodeContext: { propertyName: propertyName ?? '' },
             });
           }
         }
@@ -865,6 +993,8 @@ export class TaskValidator {
         line: propInfo.valueStartLine,
         context: missing.param.description,
         taskReference: taskName,
+        errorCode: ValidationErrorCode.TASK_MISSING_PARAM,
+        errorCodeContext: { taskName, paramName: missing.param.name },
       });
     }
 
@@ -876,6 +1006,8 @@ export class TaskValidator {
         filePath: propInfo.filePath,
         line: propInfo.valueStartLine,
         taskReference: taskName,
+        errorCode: ValidationErrorCode.TASK_MULTIPLE_USE_CASES,
+        errorCodeContext: { taskName },
       });
     }
 
@@ -917,14 +1049,20 @@ export class TaskValidator {
           destinations.bools++;
           break;
         case 'tileCoord':
-          // Only count @Y, @T, and @XYA as they actually add TileCoords
+          // Only count @Y, @T, @XYA, @XYT, @XYI, @XYL as they actually add TileCoords
           // @X only sets the x coordinate and doesn't add a TileCoord until @Y
           if (param.source !== '@X') {
             destinations.tileCoords++;
           }
           break;
         case 'formula':
-          destinations.hasFormula = true;
+          // @F sets fReq (a Formula object on the Task); @R evaluates the formula
+          // at runtime and appends the resulting float to the floats array.
+          if (param.source === '@R') {
+            destinations.floats++;
+          } else {
+            destinations.hasFormula = true;
+          }
           break;
         case 'delay':
           destinations.hasDelay = true;

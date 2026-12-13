@@ -13,7 +13,7 @@
  * - Context-specific validation: allowXParameter for FormulaGlobal.formula property
  *
  * NOT RESPONSIBILITIES (handled by formula-parser.ts):
- * - Syntax errors: abs:(1-2), abs:-2, min:+5
+ * - Syntax errors: abs:(1-2), min:+5
  * - Structural validation: parentheses placement, operator parsing
  * - AST creation: deciding if something is literal vs variable vs global
  *
@@ -38,6 +38,8 @@ import {
   type FormulaData,
 } from './formula-metadata.js';
 import { isValidFloat, isValidInteger, isValidByte } from './value-validators.js';
+import { ValidationErrorCode } from './types.js';
+import type { ErrorContext } from './types.js';
 
 const data = formulaData as FormulaData;
 
@@ -47,14 +49,14 @@ for (const op of data.operators) {
   operatorMap.set(op.name, op);
 }
 
-export interface ValidationError {
+export type ValidationError = {
   message: string;
   context?: string | undefined;
   node: ASTNode | FunctionArg;
   path: string; // Path to the node in the tree for context
   operatorName: string | null; // Operator name for linking to formula reference
   suggestions: string[]; // Suggested corrections for typos
-}
+} & ErrorContext;
 
 /**
  * Validates an AST against formula.json metadata
@@ -127,6 +129,8 @@ function validateFunctionCall(node: FunctionCallNode, path: string, allowXParame
       path,
       operatorName: null,
       suggestions,
+      errorCode: ValidationErrorCode.UNKNOWN_OPERATOR,
+      errorCodeContext: { operatorName: node.name.value },
     });
     return errors;
   }
@@ -144,14 +148,19 @@ function validateFunctionCall(node: FunctionCallNode, path: string, allowXParame
       path,
       operatorName: node.name.value,
       suggestions: [],
+      errorCode: ValidationErrorCode.OPERATOR_WRONG_SYNTAX,
+      errorCodeContext: { operatorName: node.name.value },
     });
   }
 
-  // Find use cases that match the provided argument count
+  // Find use cases that match the provided argument count.
+  // Optional arguments (arg.optional === true) make the count a range: required..total.
   const providedArgs = node.args.length + (node.body ? 1 : 0);
   const matchingUses = operator.uses.filter(use => {
-    const expectedArgCount = use.arguments?.length || 0;
-    return expectedArgCount === providedArgs;
+    const args = use.arguments ?? [];
+    const requiredCount = args.filter(a => !a.optional).length;
+    const totalCount = args.length;
+    return providedArgs >= requiredCount && providedArgs <= totalCount;
   });
 
   // If no use cases match the argument count, report an error
@@ -162,7 +171,8 @@ function validateFunctionCall(node: FunctionCallNode, path: string, allowXParame
       if (args.length === 0) {
         return `${node.name.value} (no arguments)`;
       }
-      return `${node.name.value}:${args.map(a => a.name).join(':')}`;
+      const parts = args.map(a => (a.optional ? `[:${a.name}]` : `:${a.name}`)).join('');
+      return `${node.name.value}${parts}`;
     });
 
     errors.push({
@@ -171,6 +181,8 @@ function validateFunctionCall(node: FunctionCallNode, path: string, allowXParame
       path,
       operatorName: node.name.value,
       suggestions: [],
+      errorCode: ValidationErrorCode.OPERATOR_WRONG_ARG_COUNT,
+      errorCodeContext: { operatorName: node.name.value },
     });
 
     // Skip argument validation since no use case matches
@@ -202,6 +214,8 @@ function validateFunctionCall(node: FunctionCallNode, path: string, allowXParame
         path: `${path}.body`,
         operatorName: node.name.value,
         suggestions: [],
+        errorCode: ValidationErrorCode.OPERATOR_UNEXPECTED_BODY,
+        errorCodeContext: { operatorName: node.name.value },
       });
     } else {
       // Recursively validate the body
@@ -252,6 +266,8 @@ function validateParameterType(
           path,
           operatorName,
           suggestions: [],
+          errorCode: ValidationErrorCode.OPERATOR_WRONG_PARAM_TYPE,
+          errorCodeContext: { operatorName, paramName: expectedArg.name },
         });
       }
       break;
@@ -261,7 +277,8 @@ function validateParameterType(
       break;
 
     case 'formula':
-      // Formula type - any valid formula is acceptable
+      // A formula-typed argument is a trailing sub-formula body, which is
+      // validated where the body is handled rather than here.
       break;
 
     default:
@@ -298,6 +315,8 @@ function validateFunctionArg(
             path,
             operatorName,
             suggestions: [],
+            errorCode: ValidationErrorCode.OPERATOR_WRONG_ARG_TYPE,
+            errorCodeContext: { operatorName, argName: expectedArg.name },
           });
         }
         break;
@@ -311,6 +330,8 @@ function validateFunctionArg(
             path,
             operatorName,
             suggestions: [],
+            errorCode: ValidationErrorCode.OPERATOR_WRONG_ARG_TYPE,
+            errorCodeContext: { operatorName, argName: expectedArg.name },
           });
         }
         break;
@@ -324,6 +345,8 @@ function validateFunctionArg(
             path,
             operatorName,
             suggestions: [],
+            errorCode: ValidationErrorCode.OPERATOR_WRONG_ARG_TYPE,
+            errorCodeContext: { operatorName, argName: expectedArg.name },
           });
         }
         break;
@@ -337,11 +360,14 @@ function validateFunctionArg(
             path,
             operatorName,
             suggestions: [],
+            errorCode: ValidationErrorCode.OPERATOR_WRONG_ARG_TYPE,
+            errorCodeContext: { operatorName, argName: expectedArg.name },
           });
         }
         break;
 
       case 'string':
+      case 'mathOperator':
         // For m: operators (and their aliases), or operators that delegate to m:,
         // check if m:value exists as an operator
         const canonicalOperatorName = resolveOperatorAlias(operatorName);
@@ -376,6 +402,8 @@ function validateFunctionArg(
               path,
               operatorName: null,
               suggestions,
+              errorCode: ValidationErrorCode.UNKNOWN_OPERATOR,
+              errorCodeContext: { operatorName: `${operatorName}:${value}` },
             });
           }
         }
@@ -389,6 +417,8 @@ function validateFunctionArg(
           path,
           operatorName,
           suggestions: [],
+          errorCode: ValidationErrorCode.OPERATOR_WRONG_ARG_TYPE,
+          errorCodeContext: { operatorName, argName: expectedArg.name },
         });
         break;
 
@@ -435,6 +465,8 @@ function validateFunctionArg(
           path,
           operatorName: null,
           suggestions,
+          errorCode: ValidationErrorCode.UNKNOWN_OPERATOR,
+          errorCodeContext: { operatorName: `${operatorName}:${arg.name}` },
         });
         return errors;
       }
@@ -450,41 +482,41 @@ function validateFunctionArg(
     const operator = specificOperator || (baseOperatorName ? operatorMap.get(baseOperatorName) : undefined);
 
     if (operator) {
-      const firstUse = operator.uses[0];
-      if (!firstUse) {
+      if (!operator.uses[0]) {
         throw new Error(`Operator ${operator.name} somehow has zero uses.`);
       }
-      // Find the use case with the most arguments (includes parameters)
+
+      // Find the use case with the most arguments; the parenthesized value is an
+      // optional argument, so the fullest use is the one that describes it.
       const useWithParams = operator.uses.reduce(
         (max, use) => (use.arguments && use.arguments.length > (max.arguments?.length || 0) ? use : max),
-        firstUse
+        operator.uses[0]
       );
 
-      // The parameters correspond to arguments after the first one (for d:) or all arguments (for m:functionName)
+      // The parameters correspond to arguments after the first one (for d: and m:,
+      // whose first argument is the colon-separated name) or all of them.
       const paramArguments = specificOperator
-        ? useWithParams.arguments || [] // For m:distance, all arguments are parameters
-        : useWithParams.arguments?.slice(1) || []; // For d:, skip formulaName
+        ? useWithParams.arguments || []
+        : useWithParams.arguments?.slice(1) || [];
 
       if (paramArguments.length > 0) {
-        // Validate each parameter against its expected type
-        // Check if this operator is 'd' or delegates to 'd' for 'x' parameter support
+        // 'x' is only carried into a shared formula by d:, and only where the
+        // enclosing formula has an x of its own to pass on.
         const isDOperator = canonicalBaseOperatorName === 'd' || argDelegatesTo === 'd';
 
         arg.params.forEach((param, i) => {
           const expectedParamArg = paramArguments[i];
           if (expectedParamArg) {
-            // Check if the parameter is a literal that matches the expected type
             errors.push(
               ...validateParameterType(
                 param,
                 expectedParamArg,
-                specificOperatorName,
+                specificOperatorName ?? operator.name,
                 `${path}.params[${i}]`,
                 allowXParameter && isDOperator
               )
             );
           }
-          // Also recursively validate the parameter's structure
           errors.push(...validateAST(param, `${path}.params[${i}]`, allowXParameter));
         });
       } else {
@@ -496,6 +528,8 @@ function validateFunctionArg(
             path,
             operatorName: specificOperatorName,
             suggestions: [],
+            errorCode: ValidationErrorCode.OPERATOR_NO_PARAMS,
+            errorCodeContext: { operatorName: specificOperatorName },
           });
         }
       }
@@ -524,6 +558,8 @@ function validateMathFunction(node: MathFunctionNode, path: string, allowXParame
       path,
       operatorName: null,
       suggestions: [],
+      errorCode: ValidationErrorCode.UNKNOWN_OPERATOR,
+      errorCodeContext: { operatorName: node.name.value },
     });
     return errors;
   }
@@ -536,6 +572,8 @@ function validateMathFunction(node: MathFunctionNode, path: string, allowXParame
       path,
       operatorName: node.name.value,
       suggestions: [],
+      errorCode: ValidationErrorCode.OPERATOR_WRONG_SYNTAX,
+      errorCodeContext: { operatorName: node.name.value },
     });
   }
 
