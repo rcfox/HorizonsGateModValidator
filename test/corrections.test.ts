@@ -489,6 +489,19 @@ applyWeponBuffs=true;`;
       expect(correction.endColumn).toBe(39);
     });
 
+    test.each([
+      ['value continues on later lines', '[AvAffecter] magnitude=1\n\t+2\n\tID=test;', 2, 3],
+      ['value starts on the next line', '[AvAffecter] magnitude=\n\t1+2\n\tID=test;', 2, 4],
+      ['blank lines after the value', '[AvAffecter] magnitude=1\n\t+2 \n\n[AvAffecter] ID=test;', 2, 3],
+    ])('puts the semicolon at the end of a multi-line value: %s', (_name, modContent, line, column) => {
+      const result = new ModValidator().validate(modContent, 'test.txt');
+
+      const msg = findMessage(result.errors, 'does not end with semicolon');
+      expect(msg?.corrections).toMatchObject([
+        { startLine: line, startColumn: column, endLine: line, endColumn: column, replacementText: ';' },
+      ]);
+    });
+
     test('corrects property on separate line missing semicolon', () => {
       const modContent = `[Action] ID=test;
 \tapplyWeaponBuffs=true`;

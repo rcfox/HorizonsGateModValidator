@@ -351,9 +351,9 @@ export class ModParser {
           corrections: [
             {
               filePath: this.filePath,
-              startLine: propertyLine,
+              startLine: valueEndLine,
               startColumn: valueEndColumn,
-              endLine: propertyLine,
+              endLine: valueEndLine,
               endColumn: valueEndColumn,
               replacementText: ';',
             },
