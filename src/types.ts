@@ -101,7 +101,10 @@ export interface SchemaData {
  * Property with metadata and position information
  */
 export interface PropertyInfo {
-  value: string;
+  value: string; // Without surrounding whitespace; the value positions below match this
+  // Including surrounding whitespace.
+  // shortcut: the lexer drops whitespace before a `key=value` dictionary entry, fix it there if that is ever needed.
+  rawValue: string;
   filePath: string;
 
   // Property name position (always single line)

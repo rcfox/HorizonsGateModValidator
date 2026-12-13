@@ -395,6 +395,25 @@ applyWeponBuffs=true;`;
   });
 
   describe('Mismatched ID in Action structure', () => {
+    test('correction leaves whitespace around the value alone', () => {
+      const modContent = `[Action] ID=test;
+[ActionAoE] ID=  wrong ;`;
+      const result = new ModValidator().validate(modContent, 'test.txt');
+
+      const msg = findMessage(result.errors, "ActionAoE ID 'wrong' does not match Action ID 'test'");
+      expectToBeDefined(msg?.corrections);
+      expect(extractCorrectionText(modContent, msg.corrections[0]!)).toBe('wrong');
+    });
+
+    test('formula correction is positioned correctly after leading whitespace', () => {
+      const modContent = '[AvAffecter] ID=test; magnitude=   bogus:1 ;';
+      const result = new ModValidator().validate(modContent, 'test.txt');
+
+      const msg = findMessage(result.errors, "Unknown operator: 'bogus'");
+      expectToBeDefined(msg?.corrections);
+      expect(extractCorrectionText(modContent, msg.corrections[0]!)).toBe('bogus');
+    });
+
     test('corrects ActionAoE with wrong ID', () => {
       const modContent = `[Action] ID=test;
 [ActionAoE] ID=wrong;`;

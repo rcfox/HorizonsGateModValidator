@@ -336,6 +336,17 @@ describe('Mod Validator Integration', () => {
       expectValid(result);
     });
 
+    test('ignores whitespace around IDs in action structure', () => {
+      const modContent = `[Action] ID= greatswordAttack ;
+[ActionAoE] ID=greatswordAttack;
+[AvAffecter] ID=\tgreatswordAttack;
+[AvAffecterAoE] ID=greatswordAttack  ;`;
+
+      const result = new ModValidator().validate(modContent, 'test.txt');
+
+      expectValid(result);
+    });
+
     test('detects mismatched IDs in action structure', () => {
       const modContent = `[Action] ID=test1;
 [ActionAoE] ID=test2;`;

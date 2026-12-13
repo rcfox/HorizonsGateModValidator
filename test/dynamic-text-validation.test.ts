@@ -5,6 +5,7 @@ import type { PropertyInfo } from '../src/types.js';
 function createPropInfo(value: string): PropertyInfo {
   return {
     value,
+    rawValue: value,
     filePath: 'test.txt',
     nameStartLine: 1,
     nameStartColumn: 0,

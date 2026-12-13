@@ -201,8 +201,6 @@ export class ModParser {
     this.advance(); // consume '='
 
     // Get value - can be identifier or string value
-    let value = '';
-
     // Track value position (first and last tokens)
     let valueStartLine = 0;
     let valueStartColumn = 0;
@@ -211,7 +209,7 @@ export class ModParser {
     let firstValueToken = true;
 
     // Collect all tokens until semicolon, handling multi-line values
-    const valueParts: { text: string; line: number }[] = [];
+    const valueParts: { text: string; line: number; column: number }[] = [];
     let foundSemicolon = false;
 
     while (!this.isAtEnd() && !this.check(TokenType.LEFT_BRACKET)) {
@@ -283,7 +281,7 @@ export class ModParser {
 
       const token = this.advance();
       if (token.type === TokenType.IDENTIFIER || token.type === TokenType.STRING_VALUE) {
-        valueParts.push({ text: token.value, line: token.line });
+        valueParts.push({ text: token.value, line: token.line, column: token.column });
 
         // Track position of first value token
         if (firstValueToken) {
@@ -297,7 +295,7 @@ export class ModParser {
         valueEndColumn = token.column + token.value.length;
       } else if (token.type === TokenType.EQUALS) {
         // This might be part of a formula like "is:1:value"
-        valueParts.push({ text: '=', line: token.line });
+        valueParts.push({ text: '=', line: token.line, column: token.column });
 
         if (firstValueToken) {
           valueStartLine = token.line;
@@ -311,7 +309,7 @@ export class ModParser {
     }
 
     // Join value parts, adding newlines between tokens on different lines
-    value = valueParts.reduce((acc, part, idx) => {
+    const rawValue = valueParts.reduce((acc, part, idx) => {
       if (idx === 0) return part.text;
       const prevLine = valueParts[idx - 1]!.line;
       const currentLine = part.line;
@@ -319,8 +317,23 @@ export class ModParser {
       return acc + newlines + part.text;
     }, '');
 
+    // Only the whitespace the game strips (DataManager.readInTextFileData) is trimmed: anything else,
+    // like a non-breaking space, is part of the value.
+    const value = rawValue.replace(/^[ \t\r\n\v]+|[ \t\r\n\v]+$/g, '');
+
+    // Narrow the position to the trimmed value. A whitespace-only value keeps the position of its whitespace.
+    const textParts = valueParts.filter(part => /[^ \t\r\n\v]/.test(part.text));
+    const firstPart = textParts[0];
+    const lastPart = textParts[textParts.length - 1];
+    if (firstPart && lastPart) {
+      valueStartLine = firstPart.line;
+      valueStartColumn = firstPart.column + firstPart.text.search(/[^ \t\r\n\v]/);
+      valueEndLine = lastPart.line;
+      valueEndColumn = lastPart.column + lastPart.text.replace(/[ \t\r\n\v]+$/, '').length;
+    }
+
     // Check for semicolon
-    if (!foundSemicolon && value.length > 0) {
+    if (!foundSemicolon && valueParts.length > 0) {
       // Look ahead to see if the next tokens form a KEY=VALUE pattern or [ObjectType]
       // This helps us determine if a semicolon is truly missing
       const shouldHaveSemicolon = this.shouldWarnAboutMissingSemicolon(value);
@@ -355,6 +368,7 @@ export class ModParser {
       key: propertyName,
       info: {
         value,
+        rawValue,
         filePath: this.filePath,
         nameStartLine,
         nameStartColumn,

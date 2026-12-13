@@ -462,6 +462,7 @@ function validateFormulaArguments(args: ParsedDynamicTextArgument[], propInfo: P
         valueEndLine: absoluteArgPos.endLine,
         valueEndColumn: absoluteArgPos.endColumn,
         value: arg.value,
+        rawValue: arg.value,
       };
       const formulaMessages = validateFormula(arg.value, formulaPropInfo, 'dynamicTextArg', 'DynamicText');
       messages.push(...formulaMessages);

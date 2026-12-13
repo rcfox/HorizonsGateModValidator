@@ -12,6 +12,7 @@ import { expectValid, expectMessage } from './test-utils.js';
 function createPropertyInfo(value: string, filePath: string = 'test.txt', line: number = 1): PropertyInfo {
   return {
     value,
+    rawValue: value,
     filePath,
     nameStartLine: line,
     nameStartColumn: 0,

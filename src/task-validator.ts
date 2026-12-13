@@ -660,6 +660,7 @@ export class TaskValidator {
             valueEndLine: propInfo.valueStartLine + parsed.endLine,
             valueEndColumn: parsed.endColumn + (parsed.endLine === 0 ? propInfo.valueStartColumn : 0),
             value: parsed.formula,
+            rawValue: parsed.formula,
           };
           const formulaMessages = validateFormula(parsed.formula, formulaPropInfo, 'taskParameter', 'Task');
           messages.push(...formulaMessages);

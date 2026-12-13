@@ -319,4 +319,29 @@ describe('Mod File Parsing', () => {
       expect(objects[0]?.properties.has('color')).toBe(false);
     });
   });
+
+  describe('Whitespace around values', () => {
+    const parseProp = (input: string, name: string) => {
+      const { objects, errors } = new ModParser(input, 'test.txt').parse();
+      expectValid(errors);
+      return objects[0]?.properties.get(name);
+    };
+
+    test.each<[string, string, string, number[], string?]>([
+      ['spaces', '[Action] ID= a b ;', 'a b', [1, 13, 1, 16]],
+      ['tabs', '[Action] ID=\ttest\t;', 'test', [1, 13, 1, 17]],
+      ['value on the next line', '[Action] ID= \n\ttest \n ;', 'test', [2, 1, 2, 5]],
+      ['multi-line value', '[Action] ID= 1\n\t+2 ;', '1\n\t+2', [1, 13, 2, 3]],
+      ['dictionary entry', '[Action] ID= a=b ;', 'a=b', [1, 13, 1, 16], 'a=b '], // The lexer drops the leading space
+      ['only whitespace', '[Action] ID= ;', '', [1, 12, 1, 13]],
+      ['non-breaking space is kept, as in the game', '[Action] ID= test\u00a0;', 'test\u00a0', [1, 13, 1, 18]],
+    ])('%s', (_name, input, value, position, rawValue?: string) => {
+      const prop = parseProp(input, 'ID');
+      expect(prop?.value).toBe(value);
+      expect(prop?.rawValue).toBe(rawValue ?? input.slice('[Action] ID='.length, -1));
+      expect([prop?.valueStartLine, prop?.valueStartColumn, prop?.valueEndLine, prop?.valueEndColumn]).toEqual(
+        position
+      );
+    });
+  });
 });

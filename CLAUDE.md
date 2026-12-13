@@ -209,9 +209,10 @@ Parser continues collecting value tokens across newlines until it finds a line s
 The parser tracks precise positions for all elements to enable accurate corrections:
 
 **PropertyInfo** contains:
-- `value: string` - The property value
+- `value: string` - The property value, without surrounding whitespace (use this for comparisons)
+- `rawValue: string` - The property value including surrounding whitespace
 - `nameStartLine`, `nameStartColumn`, `nameEndColumn` - Position of the property name
-- `valueStartLine`, `valueStartColumn`, `valueEndLine`, `valueEndColumn` - Position of the property value
+- `valueStartLine`, `valueStartColumn`, `valueEndLine`, `valueEndColumn` - Position of the property value (the trimmed `value`, not `rawValue`)
   - Values can span multiple lines (e.g., formulas)
   - Columns are 0-indexed, lines are 1-indexed
   - endColumn is exclusive (like JavaScript slice)
