@@ -31,25 +31,25 @@ npm run build:cli
 **Examples:**
 ```bash
 # Validate a single file
-./dist/cli.js mods/mymod.txt
+./dist/src/cli.js mods/mymod.txt
 
 # Validate multiple files
-./dist/cli.js mod1.txt mod2.txt
+./dist/src/cli.js mod1.txt mod2.txt
 
 # Validate all .txt files in a directory
-./dist/cli.js mods/
+./dist/src/cli.js mods/
 
 # Recursively validate all .txt files
-./dist/cli.js mods/ -r
+./dist/src/cli.js mods/ -r
 
 # Show only errors (hide warnings and info)
-./dist/cli.js mods/ -e error
+./dist/src/cli.js mods/ -e error
 
 # Output as JSON for tooling integration
-./dist/cli.js mods/ -f json
+./dist/src/cli.js mods/ -f json
 
 # Use shell globs (expanded by shell before CLI sees them)
-./dist/cli.js mods/**/*.txt
+./dist/src/cli.js mods/**/*.txt
 ```
 
 **File discovery:**
@@ -105,11 +105,19 @@ file.txt:71: warning: Numeric enum value used for itemCategory
 - **string-similarity.ts** - Levenshtein distance for typo suggestions (MAX_EDIT_DISTANCE = 3)
 - **types.ts** - TypeScript type definitions
 - **formula-metadata.ts** - Metadata loading for formula operators/functions
+- **dynamic-text-parser.ts** - Parses `<tag=arg=...>` dynamic text in string values into segments
+- **dynamic-text-validator.ts** - Validates dynamic text tags against `dynamic-text.json`
+- **declaration-scanner.ts** - Finds `-- #validator declare <name> = <value>` directives in mod files
+- **error-codes.ts** - Validation error codes and the context each one requires
+- **position-utils.ts** - Shared position calculation helpers
+- **index.ts** - Library entry point, bundled into `public/validator.bundle.js`
 - **mod-schema.json** - Generated schema with class definitions, type aliases, and enums
 - **mod-schema.d.ts** - TypeScript definitions for schema
 - **formula.json** - Formula operator and function metadata
 - **dynamic-text.json** - Dynamic text syntax metadata
 - **tasks.json** - Task reference metadata
+- **globalTriggers.json** - Global trigger reference metadata
+- **globalvars.json** - Global variable reference metadata
 
 ### Source Files (`/src/pages`)
 Browser application code (compiled to `public/app.bundle.js`):
@@ -118,6 +126,8 @@ Browser application code (compiled to `public/app.bundle.js`):
 - **formulas-page.ts** - Formula reference page (formulas.html)
 - **tasks-page.ts** - Task reference page (tasks.html)
 - **dynamic-text-page.ts** - Dynamic text reference page (dynamic-text.html)
+- **globalvars-page.ts** - Global variable reference page (globalvars.html)
+- **globaltriggers-page.ts** - Global trigger reference page (globaltriggers.html)
 - **shared-utils.ts** - Shared utilities for all pages (theme, HTML escaping, DOM helpers)
 
 ### Source Files (`/src/tools`)
@@ -132,12 +142,16 @@ Browser application code (compiled to `public/app.bundle.js`):
 - **formulas.html** - Formula reference page
 - **tasks.html** - Task reference page
 - **dynamic-text.html** - Dynamic text reference page
+- **globalvars.html** - Global variable reference page
+- **globaltriggers.html** - Global trigger reference page
 - **shared-base.css** - Base styles shared across all pages
 - **shared-reference.css** - Styles for reference pages (formulas, tasks, dynamic-text)
 - **validator.css** - Validator page specific styles
 - **formulas.css** - Formula reference page specific styles
 - **tasks.css** - Task reference page specific styles
 - **dynamic-text.css** - Dynamic text reference page specific styles
+- **globalvars.css** - Global variable reference page specific styles
+- **globaltriggers.css** - Global trigger reference page specific styles
 - **app.bundle.js** - Browser app bundle (gitignored, generated at build time from `src/pages/index.ts`)
 - **validator.bundle.js** - Validator logic bundle (gitignored, generated at build time from `src/index.ts`)
 - **\*.bundle.js.map** - Source maps for bundles (gitignored)
@@ -171,7 +185,7 @@ Browser application code (compiled to `public/app.bundle.js`):
   - Primitives: boolean, integer, float, byte, string
   - Vectors: Vector2, Vector3, Rectangle, TileCoord
   - Formulas: Complex validation with function/operator checking
-  - Enums: Automatic validation for all enum types (15 total)
+  - Enums: Automatic validation for every enum in `mod-schema.json`
   - Lists: Validates list contents based on element type
 - **Multi-line formula support** - Handles formulas split across lines
 - **Semicolon validation** - Ensures proper semicolon placement
@@ -204,7 +218,7 @@ Browser application code (compiled to `public/app.bundle.js`):
 ## Important Implementation Details
 
 ### Multi-line Values
-Parser continues collecting value tokens across newlines until it finds a line starting with `IDENTIFIER=` (new property pattern).
+Parser collects value tokens across newlines until it reaches a semicolon, a comment on the same line, a `[`, or the next `IDENTIFIER=` (new property). A `key=value;` directly after the `=` is kept as a dictionary-style value.
 
 ### Position Tracking
 The parser tracks precise positions for all elements to enable accurate corrections:
@@ -233,7 +247,7 @@ Some common examples are:
 But there are many more.
 
 ### Enum Validation
-**Known issue**: Some enums have naming collisions (e.g., `specialProperty` exists in both Action and ItemType). These need to be namespaced.
+Some enum names exist in more than one class (e.g., `specialProperty` in both Action and ItemType). `mod-schema.json` keys these as `Class.enumName`, and `PropertyValidator.resolveEnumName()` tries the namespaced key before the bare name.
 
 All enums are automatically validated - no hardcoded enum names required.
 
@@ -243,11 +257,13 @@ The correction system uses position-based text replacement for accuracy and simp
 **Correction Interface**:
 ```typescript
 interface Correction {
+  filePath: string;       // file the correction applies to
   startLine: number;      // 1-indexed (line number)
   startColumn: number;    // 0-indexed (character position in line)
   endLine: number;        // 1-indexed (>= startLine for multi-line)
   endColumn: number;      // 0-indexed (exclusive, like slice)
   replacementText: string;
+  displayText?: string;   // optional link text (e.g., "filename:line")
 }
 ```
 
@@ -261,7 +277,7 @@ interface Correction {
 **Key benefits**:
 - Exact, reliable text replacement
 - Supports multi-line values (formulas)
-- Simple UI logic (~35 lines vs ~100 lines of text-searching)
+- Simple UI logic
 - No ambiguity with duplicate property names
 
 ## Build & Deployment
