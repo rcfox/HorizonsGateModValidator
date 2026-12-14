@@ -7925,7 +7925,7 @@
       "isFunctionStyle": false,
       "uses": [
         {
-          "description": "Returns 1 when a named mod is installed and switched on, otherwise 0. The name may be either the mod's folder name or its display name with punctuation and spacing stripped out. A mod that is listed but whose folder is missing does not count. Use it to make content that adapts when another mod is present.",
+          "description": "Returns 1 when a named mod is installed and switched on, otherwise 0. If the mod is being run with steam workshop mods, the name may be either the mod's folder name (= its steam workshop ID, as found in its mod page url) or its display name with punctuation and spacing stripped out. If the mod is run from the local mods folder, only its folder name may match (this would typically be the display name for the mod maker, or the steam workshop ID for players who have downloaded the mod and left its folder name unchanged - one may let both cases pass by using mod: twice in the formula). A mod that is listed but whose folder is missing does not count. Use it to make content that adapts when another mod is present.",
           "returns": "boolean",
           "example": "modEnabled:MoreShips",
           "arguments": [
