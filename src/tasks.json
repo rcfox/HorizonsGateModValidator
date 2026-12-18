@@ -5956,7 +5956,7 @@
       "name": "addTrigger",
       "uses": [
         {
-          "description": "Copies one of the game's global triggers into the current zone, giving it a fresh number so it lives alongside the zone's own triggers. From then on it behaves as a zone trigger and can be switched on and off individually. Nothing happens if no global trigger has that name or the zone already has a trigger with it.",
+          "description": "Copies one of the game's global triggers into the current zone, giving it a different number from the zone's current triggers. From then on it behaves as a zone trigger and can be switched on and off individually. Nothing happens if no global trigger has that name or the zone already has a trigger with it. If this task is used in a trigger, it must be with delay above 0 otherwise it will give 'Error : Collection was modified; enumeration operation may not execute.' and crash. As of HG v1.6 addTrigger should be followed by enableTrigger, as addTrigger alone does not guarantee the trigger will be added in an enabled state (if a disabled trigger was previously removed with the removeTrigger task, its number may be reused by the added trigger which will then be disabled).",
           "context": [
             "zone"
           ],
@@ -5977,7 +5977,7 @@
       "name": "removeTrigger",
       "uses": [
         {
-          "description": "Deletes a trigger from the current zone outright, so it can never fire again there. This is stronger than switching it off, which only marks it used. Nothing happens if the zone has no trigger with that alias.",
+          "description": "Deletes a trigger from the current zone outright, so it can never fire again there. This is stronger than switching it off, which only marks it used. Nothing happens if the zone has no trigger with that alias. If the trigger is not enabled before it is removed, as of HG 1.6 the next added or merged trigger will reuse its number and become disabled - so on a disabled/single-use trigger, removeTrigger is best used following the task enableTrigger.",
           "context": [
             "zone"
           ],
